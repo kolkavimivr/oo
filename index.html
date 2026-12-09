@@ -275,7 +275,10 @@
                             const href = link.getAttribute('href');
                             if (href && !href.startsWith('javascript:') && !href.startsWith('#')) {
                                 e.preventDefault();
-                                const fullUrl = new URL(href, targetUrl).href;
+                                let fullUrl = new URL(href, targetUrl).href;
+                                // אם הקישור כבר עטוף בכתובת הפרוקסי - מחלצים ממנו את הכתובת המקורית
+                                const m = fullUrl.match(/proxy\.php\?(?:[^#]*&)?url=([^#]*)/);
+                                if (m) { try { fullUrl = decodeURIComponent(m[1]); } catch (_) { fullUrl = m[1]; } }
                                 loadUrlThroughProxy(fullUrl);
                             }
                         });
