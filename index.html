@@ -209,6 +209,7 @@
         : INFINITYFREE_DOMAIN + '/api/proxy.php?url=';
 
     let currentTargetUrl = '';
+    let lastFetchUrl = '';
     const historyStack = [];
     let historyIndex = -1;
 
@@ -257,42 +258,29 @@
         }
 
         const endpointPath = PROXY_BASE_URL + encodeURIComponent(finalFetchUrl);
-
-        try {
-            const response = await fetch(endpointPath);
-            const text = await response.text();
-
-            previewFrame.removeAttribute('src');
-            previewFrame.srcdoc = text;
-
-            previewFrame.onload = () => {
-                progressBar.classList.remove('is-loading');
-                try {
-                    const iframeDoc = previewFrame.contentDocument || previewFrame.contentWindow.document;
-                    const links = iframeDoc.querySelectorAll('a');
-                    links.forEach(link => {
-                        link.addEventListener('click', (e) => {
-                            const href = link.getAttribute('href');
-                            if (href && !href.startsWith('javascript:') && !href.startsWith('#')) {
-                                e.preventDefault();
-                                let fullUrl = new URL(href, targetUrl).href;
-                                // אם הקישור כבר עטוף בכתובת הפרוקסי - מחלצים ממנו את הכתובת המקורית
-                                const m = fullUrl.match(/proxy\.php\?(?:[^#]*&)?url=([^#]*)/);
-                                if (m) { try { fullUrl = decodeURIComponent(m[1]); } catch (_) { fullUrl = m[1]; } }
-                                loadUrlThroughProxy(fullUrl);
-                            }
-                        });
-                    });
-                } catch (err) {
-                    console.log('יירוט קישורים אינו זמין עבור iframe זה:', err);
-                }
-            };
-
-        } catch (error) {
-            progressBar.classList.remove('is-loading');
-            previewFrame.srcdoc = `<div style="font-family:sans-serif; padding:40px; text-align:center;"><h2>שגיאת תקשורת</h2><p>${error.message}</p></div>`;
-        }
+        lastFetchUrl = finalFetchUrl;
+        previewFrame.onload = () => { progressBar.classList.remove('is-loading'); };
+        previewFrame.src = endpointPath;
     }
+
+    // הדף שבתוך ה-iframe מדווח לאן הגיע (אחרי לחיצה על קישור / ניווט פנימי) ושורת הכתובת מתעדכנת
+    window.addEventListener('message', (e) => {
+        const d = e.data;
+        if (!d || typeof d.pxNav !== 'string') return;
+        if (e.source !== document.getElementById('previewFrame').contentWindow) return;
+        const url = d.pxNav;
+        const tabTitle = document.getElementById('tabTitle');
+        if (url === currentTargetUrl || url === lastFetchUrl) {
+            if (d.title && url === currentTargetUrl) tabTitle.textContent = d.title;
+            return;
+        }
+        currentTargetUrl = url;
+        document.getElementById('targetUrlInput').value = url;
+        try { tabTitle.textContent = d.title || new URL(url).hostname; } catch (_) {}
+        if (historyIndex < historyStack.length - 1) historyStack.splice(historyIndex + 1);
+        historyStack.push(url);
+        historyIndex = historyStack.length - 1;
+    });
 
     function runProxy() {
         const targetUrl = document.getElementById('targetUrlInput').value.trim();
